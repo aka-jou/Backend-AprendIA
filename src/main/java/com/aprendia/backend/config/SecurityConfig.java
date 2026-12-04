@@ -119,7 +119,9 @@ public class SecurityConfig {
         
         configuration.setAllowedOrigins(originsList);
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Cache-Control", "Accept", "X-API-KEY"));
+        // X-Catalog-Version: versión del catálogo de componentes (app móvil y vista previa de la web)
+        configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Cache-Control", "Accept", "X-API-KEY",
+                "X-Catalog-Version"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L); // 1 hora de caché para peticiones preflight OPTIONS
 

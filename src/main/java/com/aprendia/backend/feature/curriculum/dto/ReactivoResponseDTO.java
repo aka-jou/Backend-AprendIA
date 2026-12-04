@@ -46,8 +46,14 @@ public record ReactivoResponseDTO(
     public record MobileSkillWeight(Long idHabilidad, String nombreHabilidad, BigDecimal peso) {
     }
 
+    /**
+     * Layout del reactivo. En un layout clásico la app lo abre por codigo (mecanica, catalogVersionMin y
+     * componentes llegan en null). En uno por componentes la app dibuja componentes en el orden de la
+     * lista y aplica las reglas de mecanica; version es la versión del layout que guarda este reactivo.
+     */
     @Builder
-    public record LayoutRef(Long idLayout, String codigo, String nombre) {
+    public record LayoutRef(Long idLayout, String codigo, String nombre, Integer version, String mecanica,
+                            Integer catalogVersionMin, List<Map<String, Object>> componentes) {
     }
 
     @Builder

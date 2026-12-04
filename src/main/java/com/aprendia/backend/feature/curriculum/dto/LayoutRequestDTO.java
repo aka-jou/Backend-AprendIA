@@ -7,9 +7,16 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
 import java.util.Map;
 
-/** Cuerpo de POST y PUT /layouts. */
+/**
+ * Cuerpo de POST y PUT /layouts y de POST /layouts/{idLayout}/versions.
+ *
+ * mecanica, catalogVersionMin y componentes son opcionales: sin mecanica se crea un layout clásico
+ * (como hasta ahora); con mecanica se crea un layout por componentes y los tres son obligatorios.
+ * La versión y el estado de publicación los asigna el servidor.
+ */
 public record LayoutRequestDTO(
     @NotNull(message = "El tipo de layout (idTipoLayout) es obligatorio.")
     @Positive(message = "idTipoLayout debe ser un número positivo.")
@@ -36,5 +43,15 @@ public record LayoutRequestDTO(
     Map<String, Object> atributos,
 
     @NotNull(message = "isActive es obligatorio (true o false).")
-    Boolean isActive
+    Boolean isActive,
+
+    @Pattern(regexp = "^[a-z][a-z0-9_]{0,49}$",
+             message = "mecanica solo admite minúsculas, dígitos y guion bajo, ej. seleccion.")
+    String mecanica,
+
+    @Positive(message = "catalogVersionMin debe ser un número positivo.")
+    Integer catalogVersionMin,
+
+    /** [{id, tipo, rol, campo, estilo}] en orden de pantalla. Se valida contra el catálogo catalogVersionMin. */
+    List<Map<String, Object>> componentes
 ) {}

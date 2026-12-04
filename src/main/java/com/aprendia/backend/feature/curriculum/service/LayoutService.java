@@ -12,4 +12,10 @@ public interface LayoutService {
     LayoutResponseDTO updateLayout(Long id, LayoutRequestDTO request);
     LayoutResponseDTO updateStatus(Long id, boolean activo);
     void deleteLayout(Long id);
+
+    /** Nueva versión de un layout por componentes (mismo código, version + 1, en borrador). */
+    LayoutResponseDTO createVersion(Long id, LayoutRequestDTO request);
+
+    /** draft -> published: a partir de aquí la app puede recibir los reactivos que lo usan. */
+    LayoutResponseDTO publish(Long id);
 }

@@ -2,6 +2,7 @@ package com.aprendia.backend.feature.curriculum.controllers;
 
 import com.aprendia.backend.common.dto.ApiResponse;
 import com.aprendia.backend.common.dto.StatusRequestDTO;
+import com.aprendia.backend.common.logging.Auditable;
 import com.aprendia.backend.common.response.ApiMessage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -50,7 +51,9 @@ public class LayoutController {
     @PostMapping
     @PreAuthorize(MANAGE)
     @ApiMessage("Layout registrado exitosamente.")
-    @Operation(summary = "Crear layout", description = "codigo es único (409 si ya existe). 400 si idTipoLayout no existe.")
+    @Operation(summary = "Crear layout", description = "codigo es único (409 si ya existe). 400 si idTipoLayout no existe. "
+            + "Con mecanica, catalogVersionMin y componentes se crea un layout por componentes: se valida contra ese "
+            + "catálogo y queda en borrador (estadoPublicacion=draft) hasta publicarlo.")
     public ResponseEntity<LayoutResponseDTO> create(@Valid @RequestBody LayoutRequestDTO request) {
         return new ResponseEntity<>(layoutService.createLayout(request), HttpStatus.CREATED);
     }
@@ -58,9 +61,33 @@ public class LayoutController {
     @PutMapping("/{idLayout}")
     @PreAuthorize(MANAGE)
     @ApiMessage("Layout actualizado exitosamente.")
-    @Operation(summary = "Actualizar layout")
+    @Operation(summary = "Actualizar layout", description = "Un layout por componentes que ya usan reactivos no se edita "
+            + "(409): se crea otra versión con POST /layouts/{idLayout}/versions. Su codigo y su clase (clásico o por "
+            + "componentes) no cambian.")
     public ResponseEntity<LayoutResponseDTO> update(@PathVariable Long idLayout, @Valid @RequestBody LayoutRequestDTO request) {
         return ResponseEntity.ok(layoutService.updateLayout(idLayout, request));
+    }
+
+    @PostMapping("/{idLayout}/versions")
+    @PreAuthorize(MANAGE)
+    @Auditable(action = "CREATE_VERSION", resource = "layouts")
+    @ApiMessage("Versión del layout registrada exitosamente.")
+    @Operation(summary = "Crear versión de un layout por componentes",
+            description = "Mismo body que POST /layouts, con el mismo codigo. Crea un registro nuevo con version + 1 "
+                    + "en borrador; los reactivos existentes conservan la versión que usan. 400 si el layout es clásico.")
+    public ResponseEntity<LayoutResponseDTO> createVersion(@PathVariable Long idLayout, @Valid @RequestBody LayoutRequestDTO request) {
+        return new ResponseEntity<>(layoutService.createVersion(idLayout, request), HttpStatus.CREATED);
+    }
+
+    @PatchMapping("/{idLayout}/publish")
+    @PreAuthorize(MANAGE)
+    @Auditable(action = "PUBLISH", resource = "layouts")
+    @ApiMessage("Layout publicado exitosamente.")
+    @Operation(summary = "Publicar layout", description = "Sin body. Cambia estadoPublicacion a published: desde ese momento "
+            + "la app (con X-Catalog-Version >= catalogVersionMin) recibe los reactivos que lo usan. Si ya está publicado "
+            + "no hace nada.")
+    public ResponseEntity<LayoutResponseDTO> publish(@PathVariable Long idLayout) {
+        return ResponseEntity.ok(layoutService.publish(idLayout));
     }
 
     @PatchMapping("/{idLayout}/status")

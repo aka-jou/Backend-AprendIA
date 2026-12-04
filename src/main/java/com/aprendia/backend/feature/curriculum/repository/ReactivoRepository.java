@@ -24,24 +24,37 @@ public interface ReactivoRepository extends JpaRepository<Reactivo, Long> {
     /**
      * GET /reactivos; topicId opcional. Sin permisos de gestión solo se ven reactivos con
      * status = active de cuadernillos, unidades y temas activos.
+     *
+     * Layouts por componentes (CurriculumSupport#canDisplay): con allLayouts = false solo se incluyen los
+     * reactivos de layouts clásicos y los de layouts por componentes publicados cuya catalogVersionMin
+     * sea menor o igual a la versión de catálogo de la app (catalogVersion; null = app sin catálogo).
      */
     @Query("""
-            select r from Reactivo r join fetch r.layout join fetch r.topic t join t.unit u join u.workbook w
+            select r from Reactivo r join fetch r.layout l join fetch r.topic t join t.unit u join u.workbook w
             where r.deletedAt is null and t.deletedAt is null and u.deletedAt is null and w.deletedAt is null
               and (:topicId is null or t.id = :topicId)
               and (:canManage = true or (w.status = true and u.status = true and t.status = true and r.status = 'active'))
+              and (:allLayouts = true or l.mechanic is null
+                   or (:catalogVersion is not null and l.publicationStatus = 'published' and l.catalogVersionMin <= :catalogVersion))
             order by t.id, r.id
             """)
-    List<Reactivo> search(@Param("topicId") Long topicId, @Param("canManage") boolean canManage);
+    List<Reactivo> search(@Param("topicId") Long topicId, @Param("canManage") boolean canManage,
+                          @Param("allLayouts") boolean allLayouts, @Param("catalogVersion") Integer catalogVersion);
 
-    /** totalReactivos por tema: [topicId, conteo]. Sin permisos de gestión solo cuentan los activos. */
+    /**
+     * totalReactivos por tema: [topicId, conteo]. Sin permisos de gestión solo cuentan los activos.
+     * Mismo filtro de layouts por componentes que search.
+     */
     @Query("""
-            select r.topic.id, count(r) from Reactivo r
+            select r.topic.id, count(r) from Reactivo r join r.layout l
             where r.topic.id in :topicIds and r.deletedAt is null
               and (:canManage = true or r.status = 'active')
+              and (:allLayouts = true or l.mechanic is null
+                   or (:catalogVersion is not null and l.publicationStatus = 'published' and l.catalogVersionMin <= :catalogVersion))
             group by r.topic.id
             """)
-    List<Object[]> countByTopicIds(@Param("topicIds") Collection<Long> topicIds, @Param("canManage") boolean canManage);
+    List<Object[]> countByTopicIds(@Param("topicIds") Collection<Long> topicIds, @Param("canManage") boolean canManage,
+                                   @Param("allLayouts") boolean allLayouts, @Param("catalogVersion") Integer catalogVersion);
 
     boolean existsByLayoutId(Long layoutId);
 

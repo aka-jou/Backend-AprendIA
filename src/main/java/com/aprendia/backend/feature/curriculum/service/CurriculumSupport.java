@@ -3,6 +3,7 @@ package com.aprendia.backend.feature.curriculum.service;
 import com.aprendia.backend.common.security.RoleNames;
 import com.aprendia.backend.exception.BadRequestException;
 import com.aprendia.backend.exception.ResourceNotFoundException;
+import com.aprendia.backend.feature.curriculum.entities.Layout;
 import com.aprendia.backend.feature.curriculum.entities.LearningResource;
 import com.aprendia.backend.feature.curriculum.entities.Reactivo;
 import com.aprendia.backend.feature.curriculum.entities.Topic;
@@ -18,6 +19,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -37,9 +41,14 @@ import java.util.Set;
  *   404 igual que uno inexistente. Los gestores los ven siempre por ID, y en los listados con
  *   incluirInactivos=true.
  * - Con los reactivos pasa lo mismo: sin permisos de gestión solo existen los de status = active.
+ * - Reactivos de layouts por componentes: además deben poder mostrarse en la app que hace la petición
+ *   (ver {@link #canDisplay}); si no, responden 404 igual que uno inexistente.
  */
 @Component
 public class CurriculumSupport {
+
+    /** Encabezado con el que la app indica la versión de catálogo de componentes que sabe mostrar. */
+    public static final String CATALOG_VERSION_HEADER = "X-Catalog-Version";
 
     /** Roles que pueden crear, editar y eliminar contenido curricular, y ver borradores. */
     public static final Set<String> MANAGER_AUTHORITIES = Set.of(RoleNames.ADMINISTRADOR, RoleNames.ASESOR_PEDAGOGICO);
@@ -113,7 +122,57 @@ public class CurriculumSupport {
         if (!canManage() && (!isVisible(reactivo.getTopic()) || !Reactivo.STATUS_ACTIVE.equals(reactivo.getStatus()))) {
             throw reactivoNotFound(id);
         }
+        if (!canDisplay(reactivo.getLayout())) {
+            throw reactivoNotFound(id);
+        }
         return reactivo;
+    }
+
+    // ---------- Layouts por componentes: qué reactivos puede mostrar quien hace la petición ----------
+
+    /**
+     * Versión del catálogo de componentes de la app (encabezado X-Catalog-Version); null si no lo envía,
+     * como las apps anteriores al constructor por componentes y la web. 400 si no es un entero positivo.
+     */
+    public Integer clientCatalogVersion() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servletAttributes)) {
+            return null;
+        }
+        String raw = servletAttributes.getRequest().getHeader(CATALOG_VERSION_HEADER);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            int version = Integer.parseInt(raw.trim());
+            if (version >= 1) {
+                return version;
+            }
+        } catch (NumberFormatException ignored) {
+            // cae al error de abajo
+        }
+        throw new BadRequestException(CATALOG_VERSION_HEADER + " debe ser un número entero positivo.");
+    }
+
+    /** La web (gestor sin X-Catalog-Version) ve los reactivos de todos los layouts, incluidos borradores. */
+    public boolean showsAllLayouts() {
+        return canManage() && clientCatalogVersion() == null;
+    }
+
+    /**
+     * Layout clásico: siempre (los códigos actuales siguen funcionando). Layout por componentes: si la
+     * petición viene de la web de un gestor, o si la app envía X-Catalog-Version mayor o igual a
+     * catalogVersionMin y el layout está publicado. Una app sin el encabezado no lo recibe.
+     */
+    public boolean canDisplay(Layout layout) {
+        if (!layout.isComponentBased()) {
+            return true;
+        }
+        Integer clientVersion = clientCatalogVersion();
+        if (clientVersion == null) {
+            return canManage();
+        }
+        return layout.isPublished() && layout.getCatalogVersionMin() <= clientVersion;
     }
 
     /** Para quien no gestiona contenido: la unidad y su cuadernillo deben estar activos. */
@@ -131,7 +190,7 @@ public class CurriculumSupport {
         if (isEmpty(topicIds)) {
             return Map.of();
         }
-        return toCountMap(reactivoRepository.countByTopicIds(topicIds, canManage()));
+        return toCountMap(reactivoRepository.countByTopicIds(topicIds, canManage(), showsAllLayouts(), clientCatalogVersion()));
     }
 
     // ---------- Referencias dentro del body -> 400 (mismo criterio que los catálogos) ----------

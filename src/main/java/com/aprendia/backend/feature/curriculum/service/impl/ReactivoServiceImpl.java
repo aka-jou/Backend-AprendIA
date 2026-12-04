@@ -17,7 +17,7 @@ import com.aprendia.backend.feature.curriculum.repository.ExerciseRepository;
 import com.aprendia.backend.feature.curriculum.repository.LayoutRepository;
 import com.aprendia.backend.feature.curriculum.repository.ReactivoRepository;
 import com.aprendia.backend.feature.curriculum.service.CurriculumSupport;
-import com.aprendia.backend.feature.curriculum.service.ExerciseConfigValidator;
+import com.aprendia.backend.feature.curriculum.service.ExerciseContentValidator;
 import com.aprendia.backend.feature.curriculum.service.ReactivoMapper;
 import com.aprendia.backend.feature.curriculum.service.ReactivoService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,13 +68,17 @@ public class ReactivoServiceImpl implements ReactivoService {
     @Autowired
     private ReactivoMapper mapper;
 
+    @Autowired
+    private ExerciseContentValidator contentValidator;
+
     @Override
     @Transactional(readOnly = true)
     public List<ReactivoResponseDTO> getReactivos(Long idTema) {
         if (idTema != null) {
             support.findVisibleTopic(idTema);
         }
-        return mapper.toResponses(reactivoRepository.search(idTema, support.canManage()));
+        return mapper.toResponses(reactivoRepository.search(idTema, support.canManage(),
+                support.showsAllLayouts(), support.clientCatalogVersion()));
     }
 
     @Override
@@ -279,7 +283,7 @@ public class ReactivoServiceImpl implements ReactivoService {
         for (int i = 0; i < exercises.size(); i++) {
             ExerciseRequestDTO dto = exercises.get(i);
             ExerciseRules.checkTemplateType(dto.templateType(), layout, i);
-            ExerciseConfigValidator.validate(layout, dto.config(), i);
+            contentValidator.validate(layout, dto.instruction(), dto.config(), i);
             String rawId = CurriculumSupport.blankToNull(dto.id());
             if (rawId == null) {
                 continue;

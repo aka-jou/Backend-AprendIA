@@ -8,7 +8,7 @@ import com.aprendia.backend.feature.curriculum.entities.Exercise;
 import com.aprendia.backend.feature.curriculum.entities.Reactivo;
 import com.aprendia.backend.feature.curriculum.repository.ExerciseRepository;
 import com.aprendia.backend.feature.curriculum.service.CurriculumSupport;
-import com.aprendia.backend.feature.curriculum.service.ExerciseConfigValidator;
+import com.aprendia.backend.feature.curriculum.service.ExerciseContentValidator;
 import com.aprendia.backend.feature.curriculum.service.ExerciseService;
 import com.aprendia.backend.feature.curriculum.service.ReactivoMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +31,9 @@ public class ExerciseServiceImpl implements ExerciseService {
 
     @Autowired
     private ReactivoMapper mapper;
+
+    @Autowired
+    private ExerciseContentValidator contentValidator;
 
     @Override
     @Transactional(readOnly = true)
@@ -91,9 +94,9 @@ public class ExerciseServiceImpl implements ExerciseService {
         return exercise;
     }
 
-    private static void validate(Reactivo reactivo, ExerciseRequestDTO request) {
+    private void validate(Reactivo reactivo, ExerciseRequestDTO request) {
         ExerciseRules.checkTemplateType(request.templateType(), reactivo.getLayout(), null);
-        ExerciseConfigValidator.validate(reactivo.getLayout(), request.config(), null);
+        contentValidator.validate(reactivo.getLayout(), request.instruction(), request.config(), null);
     }
 
     private static void apply(Exercise exercise, ExerciseRequestDTO request) {

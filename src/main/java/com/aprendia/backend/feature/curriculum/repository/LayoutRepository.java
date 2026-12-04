@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface LayoutRepository extends JpaRepository<Layout, Long> {
@@ -21,6 +22,9 @@ public interface LayoutRepository extends JpaRepository<Layout, Long> {
     List<Layout> search(@Param("layoutTypeId") Long layoutTypeId, @Param("active") Boolean active);
 
     boolean existsByCode(String code);
+
+    /** Última versión registrada de un código (los layouts por componentes tienen una fila por versión). */
+    Optional<Layout> findFirstByCodeOrderByVersionDesc(String code);
 
     boolean existsByCodeAndIdNot(String code, Long id);
 

@@ -133,7 +133,8 @@ public class ReactivoMapper {
                 .habilidades(habilidades)
                 .targetSkills(targetSkills)
                 .previousSkills(previousSkills)
-                .layout(new LayoutRef(layout.getId(), layout.getCode(), layout.getName()))
+                .layout(new LayoutRef(layout.getId(), layout.getCode(), layout.getName(), layout.getVersion(),
+                        layout.getMechanic(), layout.getCatalogVersionMin(), layout.getComponents()))
                 .reactivo(MobileReactivo.builder()
                         .titulo(reactivo.getTitle())
                         .instrucciones(reactivo.getInstructions())
