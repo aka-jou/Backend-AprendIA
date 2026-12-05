@@ -122,6 +122,44 @@ public record CatalogModel(int version, Map<String, Mechanic> mechanics, Map<Str
         return Collections.unmodifiableMap(result);
     }
 
+    // ------------------------------------------------------------------ vista para el editor web
+
+    /**
+     * El catálogo en la forma de GET /layout-catalog, armado desde el modelo validado (no desde el JSON
+     * guardado) para que la respuesta tenga siempre las mismas claves y en el mismo orden:
+     * {catalogVersion, mecanicas: [{id, roles: {rol: {min, max, tipos}}}], componentes: [{tipo, estilo}]}.
+     */
+    public Map<String, Object> toView() {
+        List<Map<String, Object>> mechanicList = new ArrayList<>();
+        for (Mechanic mechanic : mechanics.values()) {
+            Map<String, Object> roles = new LinkedHashMap<>();
+            for (Map.Entry<String, Role> entry : mechanic.roles().entrySet()) {
+                Role role = entry.getValue();
+                Map<String, Object> roleView = new LinkedHashMap<>();
+                roleView.put("min", role.min());
+                roleView.put("max", role.max());
+                roleView.put("tipos", role.types());
+                roles.put(entry.getKey(), roleView);
+            }
+            Map<String, Object> mechanicView = new LinkedHashMap<>();
+            mechanicView.put("id", mechanic.id());
+            mechanicView.put("roles", roles);
+            mechanicList.add(mechanicView);
+        }
+        List<Map<String, Object>> componentList = new ArrayList<>();
+        for (ComponentType component : components.values()) {
+            Map<String, Object> componentView = new LinkedHashMap<>();
+            componentView.put("tipo", component.type());
+            componentView.put("estilo", new LinkedHashMap<>(component.styles()));
+            componentList.add(componentView);
+        }
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("catalogVersion", version);
+        view.put("mecanicas", mechanicList);
+        view.put("componentes", componentList);
+        return view;
+    }
+
     // ------------------------------------------------------------------ regla de versiones
 
     /**

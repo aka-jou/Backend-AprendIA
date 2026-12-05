@@ -52,8 +52,10 @@ public class LayoutController {
     @PreAuthorize(MANAGE)
     @ApiMessage("Layout registrado exitosamente.")
     @Operation(summary = "Crear layout", description = "codigo es único (409 si ya existe). 400 si idTipoLayout no existe. "
-            + "Con mecanica, catalogVersionMin y componentes se crea un layout por componentes: se valida contra ese "
-            + "catálogo y queda en borrador (estadoPublicacion=draft) hasta publicarlo.")
+            + "Con mecanica, catalogVersionMin y componentes (en el nivel superior o dentro de atributos, como los envía "
+            + "la web) se crea un layout por componentes: se valida contra ese catálogo (GET /layout-catalog) y queda en "
+            + "borrador (estadoPublicacion=draft) hasta publicarlo. 400 si falta una pieza obligatoria de la mecánica o "
+            + "llega una pieza, rol o estilo que el catálogo no tiene. atributos.version lo asigna el servidor.")
     public ResponseEntity<LayoutResponseDTO> create(@Valid @RequestBody LayoutRequestDTO request) {
         return new ResponseEntity<>(layoutService.createLayout(request), HttpStatus.CREATED);
     }
@@ -63,7 +65,8 @@ public class LayoutController {
     @ApiMessage("Layout actualizado exitosamente.")
     @Operation(summary = "Actualizar layout", description = "Un layout por componentes que ya usan reactivos no se edita "
             + "(409): se crea otra versión con POST /layouts/{idLayout}/versions. Su codigo y su clase (clásico o por "
-            + "componentes) no cambian.")
+            + "componentes) no cambian. La definición se acepta en el nivel superior o dentro de atributos, con las "
+            + "mismas validaciones que el alta.")
     public ResponseEntity<LayoutResponseDTO> update(@PathVariable Long idLayout, @Valid @RequestBody LayoutRequestDTO request) {
         return ResponseEntity.ok(layoutService.updateLayout(idLayout, request));
     }

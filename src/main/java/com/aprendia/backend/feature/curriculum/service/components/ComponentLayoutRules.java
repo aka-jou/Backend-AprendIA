@@ -36,20 +36,29 @@ public final class ComponentLayoutRules {
 
     public static List<Map<String, Object>> validate(CatalogModel catalog, String mechanicId,
                                                      List<Map<String, Object>> components) {
+        return validate(catalog, mechanicId, components, "");
+    }
+
+    /**
+     * @param prefix antepuesto a la ruta de cada error ("atributos." cuando la definición llegó dentro de
+     *               atributos), para que el mensaje señale el campo tal como lo envió el cliente.
+     */
+    public static List<Map<String, Object>> validate(CatalogModel catalog, String mechanicId,
+                                                     List<Map<String, Object>> components, String prefix) {
         CatalogModel.Mechanic mechanic = catalog.mechanics().get(mechanicId);
         if (mechanic == null) {
-            throw bad("mecanica: '" + mechanicId + "' no existe en el catálogo versión " + catalog.version()
+            throw bad(prefix + "mecanica: '" + mechanicId + "' no existe en el catálogo versión " + catalog.version()
                     + ". Disponibles: " + String.join(", ", catalog.mechanics().keySet()) + ".");
         }
         if (components == null || components.isEmpty()) {
-            throw bad("componentes es obligatorio en un layout por componentes y debe tener al menos un elemento.");
+            throw bad(prefix + "componentes es obligatorio en un layout por componentes y debe tener al menos un elemento.");
         }
 
         Set<String> ids = new HashSet<>();
         Map<String, Integer> perRole = new HashMap<>();
         List<Map<String, Object>> normalized = new ArrayList<>();
         for (int i = 0; i < components.size(); i++) {
-            String path = "componentes[" + i + "]";
+            String path = prefix + "componentes[" + i + "]";
             Map<String, Object> component = requireObject(components.get(i), path);
             for (String key : component.keySet()) {
                 if (!COMPONENT_KEYS.contains(key)) {
@@ -100,9 +109,14 @@ public final class ComponentLayoutRules {
         for (Map.Entry<String, CatalogModel.Role> entry : mechanic.roles().entrySet()) {
             int count = perRole.getOrDefault(entry.getKey(), 0);
             CatalogModel.Role role = entry.getValue();
-            if (count < role.min() || count > role.max()) {
-                throw bad("componentes: la mecánica '" + mechanicId + "' requiere " + range(role) + " con rol '"
-                        + entry.getKey() + "' (hay " + count + ").");
+            if (count < role.min()) {
+                throw bad(prefix + "componentes: falta la pieza obligatoria con rol '" + entry.getKey() + "' ("
+                        + String.join(" o ", role.types()) + "). La mecánica '" + mechanicId + "' requiere "
+                        + range(role) + " con ese rol (hay " + count + ").");
+            }
+            if (count > role.max()) {
+                throw bad(prefix + "componentes: sobran piezas con rol '" + entry.getKey() + "'. La mecánica '"
+                        + mechanicId + "' admite " + range(role) + " con ese rol (hay " + count + ").");
             }
         }
         return normalized;

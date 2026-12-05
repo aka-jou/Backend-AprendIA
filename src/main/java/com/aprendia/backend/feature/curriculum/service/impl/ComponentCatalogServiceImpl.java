@@ -82,6 +82,21 @@ public class ComponentCatalogServiceImpl implements ComponentCatalogService {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<String, Object> getCatalogView(Integer catalogVersion) {
+        if (catalogVersion != null && catalogVersion < 1) {
+            throw new BadRequestException("version debe ser un entero mayor o igual a 1.");
+        }
+        ComponentCatalog catalog = (catalogVersion == null
+                ? catalogRepository.findTopByOrderByCatalogVersionDesc()
+                : catalogRepository.findByCatalogVersion(catalogVersion))
+                .orElseThrow(() -> new ResourceNotFoundException(catalogVersion == null
+                        ? "Todavía no hay catálogo de componentes. Un ADMINISTRADOR lo sube con POST /component-catalogs."
+                        : "Catálogo de componentes no encontrado con versión: " + catalogVersion));
+        return CatalogModel.parse(catalog.getDefinition()).toView();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public CatalogModel requireModel(Integer catalogVersion) {
         ComponentCatalog catalog = catalogRepository.findByCatalogVersion(catalogVersion)
                 .orElseThrow(() -> new BadRequestException("catalogVersionMin: no existe el catálogo de componentes versión "

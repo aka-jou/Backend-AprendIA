@@ -16,6 +16,7 @@ import com.aprendia.backend.feature.curriculum.service.CurriculumSupport;
 import com.aprendia.backend.feature.curriculum.service.LayoutService;
 import com.aprendia.backend.feature.curriculum.service.components.CatalogModel;
 import com.aprendia.backend.feature.curriculum.service.components.ComponentLayoutRules;
+import com.aprendia.backend.feature.curriculum.service.components.LayoutDefinition;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +28,7 @@ import java.util.Map;
 /**
  * Layouts clásicos y layouts por componentes.
  *
- * Layout por componentes (body con mecanica):
+ * Layout por componentes (body con mecanica, en el nivel superior o dentro de atributos; ver LayoutDefinition):
  * - Se valida contra el catálogo catalogVersionMin: mecánica, piezas, roles (min/max), campos y estilos.
  * - Se crea en borrador (draft) y se publica con PATCH /layouts/{id}/publish; solo los publicados
  *   llegan a la app.
@@ -76,9 +77,10 @@ public class LayoutServiceImpl implements LayoutService {
                     : "";
             throw new ConflictException("Ya existe un layout con el código '" + code + "'." + hint);
         });
+        LayoutDefinition definition = definitionOf(request);
         Layout layout = new Layout();
-        apply(layout, request);
-        applyDefinition(layout, request);
+        apply(layout, request, definition);
+        applyDefinition(layout, definition);
         layout.setVersion(1);
         layout.setPublicationStatus(layout.isComponentBased() ? Layout.DRAFT : Layout.PUBLISHED);
         return toResponse(layoutRepository.save(layout));
@@ -89,8 +91,9 @@ public class LayoutServiceImpl implements LayoutService {
     public LayoutResponseDTO updateLayout(Long id, LayoutRequestDTO request) {
         Layout layout = findOrThrow(id);
         String code = request.codigo().trim();
+        LayoutDefinition definition = definitionOf(request);
         if (layout.isComponentBased()) {
-            if (isBlank(request.mecanica())) {
+            if (!definition.isComponentBased()) {
                 throw new BadRequestException("mecanica es obligatoria: el layout " + id + " es un layout por componentes.");
             }
             if (!code.equals(layout.getCode())) {
@@ -102,7 +105,7 @@ public class LayoutServiceImpl implements LayoutService {
                         + " está en uso por reactivos y no se edita. Cree una versión nueva con POST /layouts/" + id + "/versions.");
             }
         } else {
-            if (!isBlank(request.mecanica())) {
+            if (definition.isComponentBased()) {
                 throw new BadRequestException("El layout " + id + " es un layout clásico y no admite mecanica. "
                         + "Para un layout por componentes use POST /layouts.");
             }
@@ -110,8 +113,8 @@ public class LayoutServiceImpl implements LayoutService {
                 throw new ConflictException("Ya existe un layout con el código '" + code + "'.");
             }
         }
-        apply(layout, request);
-        applyDefinition(layout, request);
+        apply(layout, request, definition);
+        applyDefinition(layout, definition);
         return toResponse(layoutRepository.saveAndFlush(layout));
     }
 
@@ -126,7 +129,8 @@ public class LayoutServiceImpl implements LayoutService {
         if (!request.codigo().trim().equals(source.getCode())) {
             throw new BadRequestException("codigo debe ser '" + source.getCode() + "': una versión conserva el código del layout.");
         }
-        if (isBlank(request.mecanica())) {
+        LayoutDefinition definition = definitionOf(request);
+        if (!definition.isComponentBased()) {
             throw new BadRequestException("mecanica es obligatoria en una versión de un layout por componentes.");
         }
         int nextVersion = layoutRepository.findFirstByCodeOrderByVersionDesc(source.getCode())
@@ -134,8 +138,8 @@ public class LayoutServiceImpl implements LayoutService {
                 .orElse(source.getVersion()) + 1;
 
         Layout layout = new Layout();
-        apply(layout, request);
-        applyDefinition(layout, request);
+        apply(layout, request, definition);
+        applyDefinition(layout, definition);
         layout.setVersion(nextVersion);
         layout.setPublicationStatus(Layout.DRAFT);
         return toResponse(layoutRepository.save(layout));
@@ -177,14 +181,25 @@ public class LayoutServiceImpl implements LayoutService {
                 .orElseThrow(() -> new ResourceNotFoundException("Layout no encontrado con ID: " + id));
     }
 
-    private void apply(Layout layout, LayoutRequestDTO request) {
+    private static LayoutDefinition definitionOf(LayoutRequestDTO request) {
+        return LayoutDefinition.resolve(request.mecanica(), request.catalogVersionMin(), request.componentes(),
+                request.atributos());
+    }
+
+    /**
+     * En un layout por componentes, atributos se guarda sin version, catalogVersionMin, mecanica y componentes:
+     * esos valores viven en sus columnas y se vuelven a poner en atributos al responder (toResponse).
+     */
+    private void apply(Layout layout, LayoutRequestDTO request, LayoutDefinition definition) {
         layout.setLayoutType(layoutTypeRepository.findById(request.idTipoLayout())
                 .orElseThrow(() -> new BadRequestException("El tipo de layout con ID " + request.idTipoLayout() + " no existe.")));
         layout.setCode(request.codigo().trim());
         layout.setName(request.nombre().trim());
         layout.setDescription(request.descripcion().trim());
         layout.setImageUrl(CurriculumSupport.blankToNull(request.urlImagen()));
-        layout.setAttributes(new LinkedHashMap<>(request.atributos()));
+        layout.setAttributes(definition.isComponentBased()
+                ? LayoutDefinition.withoutDefinition(request.atributos())
+                : new LinkedHashMap<>(request.atributos()));
         layout.setActive(request.isActive());
     }
 
@@ -192,29 +207,43 @@ public class LayoutServiceImpl implements LayoutService {
      * Sin mecanica: layout clásico, sin catálogo ni componentes. Con mecanica: catalogVersionMin y
      * componentes son obligatorios y se validan contra ese catálogo.
      */
-    private void applyDefinition(Layout layout, LayoutRequestDTO request) {
-        if (isBlank(request.mecanica())) {
-            if (request.catalogVersionMin() != null || (request.componentes() != null && !request.componentes().isEmpty())) {
-                throw new BadRequestException("catalogVersionMin y componentes solo aplican a layouts por componentes: "
-                        + "indique también mecanica.");
+    private void applyDefinition(Layout layout, LayoutDefinition definition) {
+        String prefix = definition.errorPrefix();
+        if (!definition.isComponentBased()) {
+            if (definition.catalogVersionMin() != null
+                    || (definition.components() != null && !definition.components().isEmpty())) {
+                throw new BadRequestException(prefix + "catalogVersionMin y " + prefix + "componentes solo aplican a "
+                        + "layouts por componentes: indique también " + prefix + "mecanica.");
             }
             layout.setMechanic(null);
             layout.setCatalogVersionMin(null);
             layout.setComponents(null);
             return;
         }
-        if (request.catalogVersionMin() == null) {
-            throw new BadRequestException("catalogVersionMin es obligatorio en un layout por componentes.");
+        if (definition.catalogVersionMin() == null) {
+            throw new BadRequestException(prefix + "catalogVersionMin es obligatorio en un layout por componentes.");
         }
-        CatalogModel catalog = catalogService.requireModel(request.catalogVersionMin());
-        List<Map<String, Object>> components = ComponentLayoutRules.validate(catalog, request.mecanica(), request.componentes());
-        layout.setMechanic(request.mecanica());
-        layout.setCatalogVersionMin(request.catalogVersionMin());
+        CatalogModel catalog = catalogService.requireModel(definition.catalogVersionMin());
+        List<Map<String, Object>> components = ComponentLayoutRules.validate(catalog, definition.mechanic(),
+                definition.components(), prefix);
+        layout.setMechanic(definition.mechanic());
+        layout.setCatalogVersionMin(definition.catalogVersionMin());
         layout.setComponents(components);
     }
 
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
+    /**
+     * atributos de la respuesta. En un layout por componentes incluye version, catalogVersionMin, mecanica y
+     * componentes (la forma en que los envía el editor web); los mismos valores van también en el nivel superior.
+     */
+    private static Map<String, Object> attributesOf(Layout layout) {
+        Map<String, Object> attributes = new LinkedHashMap<>(layout.getAttributes() == null ? Map.of() : layout.getAttributes());
+        if (layout.isComponentBased()) {
+            attributes.put("version", layout.getVersion());
+            attributes.put("catalogVersionMin", layout.getCatalogVersionMin());
+            attributes.put("mecanica", layout.getMechanic());
+            attributes.put("componentes", layout.getComponents());
+        }
+        return attributes;
     }
 
     private static LayoutResponseDTO toResponse(Layout layout) {
@@ -225,7 +254,7 @@ public class LayoutServiceImpl implements LayoutService {
                 .nombre(layout.getName())
                 .descripcion(layout.getDescription())
                 .urlImagen(layout.getImageUrl())
-                .atributos(layout.getAttributes())
+                .atributos(attributesOf(layout))
                 .isActive(layout.getActive())
                 .version(layout.getVersion())
                 .estadoPublicacion(layout.getPublicationStatus())
